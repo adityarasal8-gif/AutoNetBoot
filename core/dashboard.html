@@ -1,0 +1,524 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>AutoNetBoot — QEMU PXE Dashboard</title>
+<style>
+*{box-sizing:border-box;margin:0;padding:0}
+:root{
+  --bg:#0a0e1a;--s1:#111827;--s2:#1a2235;--border:#1e2d45;
+  --accent:#00d4ff;--purple:#7c3aed;--green:#00e676;--amber:#ffab40;--red:#ff5252;
+  --text:#e8f0fe;--muted:#6b7fa3;
+  --mono:'Courier New',monospace;--sans:-apple-system,sans-serif;
+}
+body{background:var(--bg);color:var(--text);font-family:var(--sans);font-size:14px;height:100vh;display:flex;flex-direction:column;overflow:hidden}
+
+/* ── header ── */
+.hdr{background:var(--s1);border-bottom:1px solid var(--border);display:flex;align-items:center;justify-content:space-between;padding:0 20px;height:52px;flex-shrink:0}
+.logo{font-family:var(--mono);font-size:14px;color:var(--accent);letter-spacing:.06em}
+.logo span{color:var(--muted)}
+.pill{display:flex;align-items:center;gap:6px;border-radius:20px;padding:4px 12px;font-size:11px;font-family:var(--mono)}
+.pill.ok{background:rgba(0,230,118,.08);border:1px solid rgba(0,230,118,.2);color:var(--green)}
+.pill.warn{background:rgba(255,171,64,.08);border:1px solid rgba(255,171,64,.2);color:var(--amber)}
+.dot{width:7px;height:7px;border-radius:50%;animation:pulse 2s infinite}
+.dot.green{background:var(--green)}
+.dot.amber{background:var(--amber)}
+@keyframes pulse{0%,100%{opacity:1}50%{opacity:.3}}
+
+/* ── layout ── */
+.body{display:flex;flex:1;overflow:hidden}
+.sidebar{width:210px;background:var(--s1);border-right:1px solid var(--border);display:flex;flex-direction:column;flex-shrink:0;overflow-y:auto}
+.main{flex:1;overflow-y:auto;padding:18px}
+
+/* ── nav ── */
+.nav-sec{font-family:var(--mono);font-size:10px;color:var(--muted);padding:14px 18px 4px;letter-spacing:.1em;text-transform:uppercase}
+.nav-item{display:flex;align-items:center;gap:10px;padding:9px 18px;cursor:pointer;color:var(--muted);font-size:13px;border:none;background:none;width:100%;text-align:left;transition:all .12s;border-right:2px solid transparent}
+.nav-item:hover{color:var(--text);background:var(--s2)}
+.nav-item.active{color:var(--accent);background:rgba(0,212,255,.06);border-right-color:var(--accent)}
+.nav-icon{font-size:15px;width:18px;flex-shrink:0}
+
+/* ── cards ── */
+.card{background:var(--s1);border:1px solid var(--border);border-radius:10px;padding:16px;margin-bottom:14px}
+.card-title{font-family:var(--mono);font-size:10px;color:var(--muted);letter-spacing:.08em;margin-bottom:12px;text-transform:uppercase}
+.grid2{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+.grid3{display:grid;grid-template-columns:1fr 1fr 1fr;gap:10px}
+
+/* ── service badges ── */
+.svc{display:flex;align-items:center;justify-content:space-between;padding:10px 12px;background:var(--s2);border:1px solid var(--border);border-radius:8px;margin-bottom:8px;transition:border-color .2s}
+.svc.on{border-color:rgba(0,230,118,.3)}
+.svc.off{border-color:rgba(255,82,82,.2)}
+.svc-name{font-size:13px;font-weight:500}
+.svc-sub{font-size:11px;color:var(--muted);margin-top:2px;font-family:var(--mono)}
+.badge{font-family:var(--mono);font-size:10px;padding:3px 8px;border-radius:4px;font-weight:700}
+.badge.on{background:rgba(0,230,118,.12);color:var(--green)}
+.badge.off{background:rgba(255,82,82,.12);color:var(--red)}
+.badge.warn{background:rgba(255,171,64,.12);color:var(--amber)}
+
+/* ── buttons ── */
+.btn{padding:10px 18px;border-radius:8px;border:none;cursor:pointer;font-family:var(--mono);font-size:12px;font-weight:700;letter-spacing:.04em;transition:opacity .15s,transform .1s}
+.btn:hover{opacity:.88}
+.btn:active{transform:scale(.97)}
+.btn-primary{background:linear-gradient(135deg,var(--accent),var(--purple));color:#fff;width:100%}
+.btn-green{background:linear-gradient(135deg,var(--green),#00897b);color:#111;width:100%}
+.btn-amber{background:rgba(255,171,64,.15);border:1px solid rgba(255,171,64,.3);color:var(--amber)}
+.btn-red{background:rgba(255,82,82,.12);border:1px solid rgba(255,82,82,.25);color:var(--red);padding:5px 12px;font-size:11px}
+.btn:disabled{opacity:.35;cursor:not-allowed}
+
+/* ── metrics ── */
+.metric{text-align:center;padding:12px 8px}
+.metric-val{font-family:var(--mono);font-size:26px;font-weight:700}
+.metric-label{font-size:11px;color:var(--muted);margin-top:4px}
+
+/* ── log ── */
+.log-box{background:#060b16;border:1px solid var(--border);border-radius:8px;padding:10px 12px;font-family:var(--mono);font-size:11px;height:180px;overflow-y:auto;display:flex;flex-direction:column;gap:3px}
+.log-line{display:flex;gap:10px}
+.lt{color:var(--muted);flex-shrink:0}
+.lm.ok{color:var(--green)}
+.lm.info{color:var(--accent)}
+.lm.warn{color:var(--amber)}
+
+/* ── table ── */
+.tbl{width:100%;border-collapse:collapse;font-size:12px}
+.tbl th{font-family:var(--mono);font-size:10px;color:var(--muted);padding:6px 10px;text-align:left;border-bottom:1px solid var(--border);text-transform:uppercase}
+.tbl td{padding:9px 10px;border-bottom:1px solid rgba(30,45,69,.5)}
+.tbl tr:last-child td{border-bottom:none}
+.tbl tr:hover td{background:rgba(255,255,255,.02)}
+.mono{font-family:var(--mono);color:var(--accent)}
+
+/* ── progress ── */
+.prog-wrap{background:var(--s2);border-radius:4px;height:4px;overflow:hidden;margin:8px 0}
+.prog-bar{height:4px;border-radius:4px;background:linear-gradient(90deg,var(--accent),var(--purple));transition:width .4s}
+
+/* ── steps ── */
+.step-row{display:flex;gap:12px;align-items:flex-start;padding:10px 0;border-bottom:1px solid rgba(30,45,69,.6)}
+.step-row:last-child{border-bottom:none}
+.step-num{width:22px;height:22px;border-radius:50%;display:flex;align-items:center;justify-content:center;font-family:var(--mono);font-size:10px;flex-shrink:0;border:1px solid}
+.step-num.done{background:rgba(0,230,118,.15);border-color:var(--green);color:var(--green)}
+.step-num.active{background:rgba(0,212,255,.12);border-color:var(--accent);color:var(--accent);animation:pulse 1.5s infinite}
+.step-num.pending{background:var(--s2);border-color:var(--border);color:var(--muted)}
+.step-label{font-size:13px;font-weight:500}
+.step-sub{font-size:11px;color:var(--muted);margin-top:3px}
+
+/* ── config form ── */
+.form-row{display:grid;grid-template-columns:1fr 2fr;gap:10px;align-items:center;padding:8px 0;border-bottom:1px solid rgba(30,45,69,.4)}
+.form-row:last-child{border-bottom:none}
+.form-label{font-size:12px;color:var(--muted);font-family:var(--mono)}
+.form-input,.form-select{background:var(--s2);border:1px solid var(--border);border-radius:6px;padding:7px 10px;color:var(--text);font-size:12px;font-family:var(--mono);width:100%;transition:border-color .15s}
+.form-input:focus,.form-select:focus{outline:none;border-color:var(--accent)}
+.mode-btn{padding:8px 14px;border-radius:6px;border:1px solid var(--border);background:var(--s2);color:var(--muted);font-family:var(--mono);font-size:11px;cursor:pointer;transition:all .15s}
+.mode-btn.active{border-color:var(--accent);background:rgba(0,212,255,.1);color:var(--accent)}
+.mode-btn:hover{border-color:var(--muted);color:var(--text)}
+.compliant{font-size:10px;padding:2px 7px;border-radius:3px;font-family:var(--mono);font-weight:700}
+.compliant.yes{background:rgba(0,230,118,.12);color:var(--green)}
+.compliant.opt{background:rgba(255,171,64,.12);color:var(--amber)}
+
+/* ── net info ── */
+.net-row{display:flex;justify-content:space-between;align-items:center;padding:8px 0;border-bottom:1px solid rgba(30,45,69,.5)}
+.net-row:last-child{border-bottom:none}
+.net-key{font-size:12px;color:var(--muted)}
+.net-val{font-family:var(--mono);font-size:12px}
+
+.tab-pane{display:none}
+.tab-pane.active{display:block}
+</style>
+</head>
+<body>
+
+<div class="hdr">
+  <div class="logo">AUTO<span>NET</span>BOOT <span style="font-size:10px;margin-left:6px">QEMU Edition · NetBoot Deployment System</span></div>
+  <div style="display:flex;gap:8px;align-items:center">
+    <div class="pill ok" id="ready-pill"><div class="dot green"></div> <span id="ready-text">Initialising...</span></div>
+  </div>
+</div>
+
+<div class="body">
+  <div class="sidebar">
+    <div class="nav-sec">Control</div>
+    <button class="nav-item active" onclick="nav('dashboard')"><span class="nav-icon">⚡</span>Dashboard</button>
+    <button class="nav-item" onclick="nav('setup')"><span class="nav-icon">🔧</span>Setup</button>
+    <button class="nav-item" onclick="nav('clients')"><span class="nav-icon">💻</span>VM Clients</button>
+    <div class="nav-sec">Configure</div>
+    <button class="nav-item" onclick="nav('config')"><span class="nav-icon">⚙️</span>Settings</button>
+    <button class="nav-item" onclick="nav('grub')"><span class="nav-icon">📄</span>Boot Config</button>
+    <button class="nav-item" onclick="nav('network')"><span class="nav-icon">📡</span>Network</button>
+    <div class="nav-sec">Monitor</div>
+    <button class="nav-item" onclick="nav('logs')"><span class="nav-icon">📋</span>Live Logs</button>
+  </div>
+
+  <div class="main">
+
+    <!-- ── DASHBOARD ── -->
+    <div class="tab-pane active" id="pane-dashboard">
+      <div style="margin-bottom:16px">
+        <div style="font-size:18px;font-weight:600;margin-bottom:4px">NetBoot Deployment — QEMU PXE Server</div>
+        <div style="font-size:12px;color:var(--muted)">Clients load OS via PXE · No local storage · Detected OS</div>
+      </div>
+      <div class="grid2" style="margin-bottom:14px">
+        <div>
+          <div class="card">
+            <div class="card-title">Services</div>
+            <div class="svc" id="svc-http"><div><div class="svc-name">HTTP ISO Server</div><div class="svc-sub">:8080 · serves Ubuntu ISO</div></div><span class="badge off" id="b-http">OFF</span></div>
+            <div class="svc" id="svc-grub"><div><div class="svc-name">GRUB / PXE Config</div><div class="svc-sub">grub.cfg · boot mode</div></div><span class="badge off" id="b-grub">OFF</span></div>
+            <div class="svc" id="svc-qemu"><div><div class="svc-name">QEMU Engine</div><div class="svc-sub">Built-in DHCP + TFTP</div></div><span class="badge off" id="b-qemu">OFF</span></div>
+          </div>
+          <div class="card">
+            <div class="card-title">Quick launch</div>
+            <div style="display:flex;flex-direction:column;gap:8px">
+              <button class="btn btn-primary" onclick="launchClient('LIVE_RAM')">⚡ Launch VM — Live RAM Boot</button>
+              <button class="btn btn-green" onclick="launchClient('NFS_ROOT')">🌐 Launch VM — NFS Diskless</button>
+              <button class="btn btn-amber" onclick="launchClient('NET_INSTALL')" style="width:100%">💾 Launch VM — Net Install (optional)</button>
+            </div>
+          </div>
+        </div>
+        <div>
+          
+          <div class="card">
+            <div class="card-title">Available OS Profiles</div>
+            <div id="os-list" style="display:flex;flex-direction:column;gap:8px">
+              <div style="color:var(--muted);font-size:12px;font-style:italic">Loading ISOs...</div>
+            </div>
+          </div>
+
+          
+          <div class="card">
+            <div class="card-title">Available OS Profiles</div>
+            <div id="os-list" style="display:flex;flex-direction:column;gap:8px">
+              <div style="color:var(--muted);font-size:12px;font-style:italic">Loading ISOs...</div>
+            </div>
+          </div>
+
+          <div class="card">
+            <div class="card-title">Stats</div>
+            <div class="grid2">
+              <div class="card metric" style="background:var(--s2)"><div class="metric-val" id="m-running" style="color:var(--green)">0</div><div class="metric-label">VMs running</div></div>
+              <div class="card metric" style="background:var(--s2)"><div class="metric-val" id="m-total" style="color:var(--accent)">0</div><div class="metric-label">Total launched</div></div>
+              <div class="card metric" style="background:var(--s2)"><div class="metric-val" id="m-mode" style="font-size:13px;color:var(--purple)">—</div><div class="metric-label">Boot mode</div></div>
+              <div class="card metric" style="background:var(--s2)"><div class="metric-val" style="font-size:16px;color:var(--amber)" id="m-ip">—</div><div class="metric-label">Server IP</div></div>
+            </div>
+          </div>
+          <div class="card">
+            <div class="card-title">Live Log (recent)</div>
+            <div class="log-box" id="mini-log"></div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- ── SETUP ── -->
+    <div class="tab-pane" id="pane-setup">
+      <div style="margin-bottom:16px">
+        <div style="font-size:18px;font-weight:600;margin-bottom:4px">Setup Guide</div>
+        <div style="font-size:12px;color:var(--muted)">Complete these steps once — then launch VMs with one click</div>
+      </div>
+      <div class="card" style="margin-bottom:14px">
+        <div class="card-title">Setup progress</div>
+        <div class="prog-wrap"><div class="prog-bar" id="setup-prog" style="width:0%"></div></div>
+        <div style="font-size:11px;color:var(--muted);font-family:var(--mono)" id="setup-pct">0 of 5 steps</div>
+      </div>
+      <div class="card">
+        <div class="card-title">Installation steps</div>
+        <div id="steps-list">
+          <div class="step-row"><div class="step-num pending" id="s1">1</div><div><div class="step-label">Install Python 3.11+</div><div class="step-sub">winget install Python.Python.3.11 — already done if you see this dashboard</div></div></div>
+          <div class="step-row"><div class="step-num pending" id="s2">2</div><div><div class="step-label">Install QEMU for Windows</div><div class="step-sub">Download from qemu.org/download/#windows — place qemu-system-x86_64.exe in QEMU\ folder</div></div></div>
+          <div class="step-row"><div class="step-num pending" id="s3">3</div><div><div class="step-label">Download Ubuntu 22.04 Server ISO</div><div class="step-sub">releases.ubuntu.com/22.04 → Any Ubuntu/Debian ISO → place in ISO\ folder</div></div></div>
+          <div class="step-row"><div class="step-num pending" id="s4">4</div><div><div class="step-label">HTTP server starts automatically</div><div class="step-sub">Python serves ISO on :8080 — no config needed</div></div></div>
+          <div class="step-row"><div class="step-num pending" id="s5">5</div><div><div class="step-label">Launch first VM client</div><div class="step-sub">Click "Launch VM — Live RAM Boot" — QEMU handles DHCP + TFTP automatically</div></div></div>
+        </div>
+      </div>
+    </div>
+
+    <!-- ── CLIENTS ── -->
+    <div class="tab-pane" id="pane-clients">
+      <div style="margin-bottom:16px;display:flex;justify-content:space-between;align-items:center">
+        <div><div style="font-size:18px;font-weight:600">VM Clients</div><div style="font-size:12px;color:var(--muted)">All QEMU virtual machines — no local disk</div></div>
+        <button class="btn btn-primary" style="width:auto" onclick="launchClient('LIVE_RAM')">+ New VM</button>
+      </div>
+      <div class="card">
+        <table class="tbl">
+          <thead><tr><th>Name</th><th>PID</th><th>Boot mode</th><th>Status</th><th>Since</th><th>Action</th></tr></thead>
+          <tbody id="client-tbody"><tr><td colspan="6" style="color:var(--muted);text-align:center;padding:20px">No VMs launched yet — click Launch VM above</td></tr></tbody>
+        </table>
+      </div>
+    </div>
+
+    <!-- ── CONFIG ── -->
+    <div class="tab-pane" id="pane-config">
+      <div style="margin-bottom:16px"><div style="font-size:18px;font-weight:600">Settings</div></div>
+      <div class="card">
+        <div class="card-title">Boot mode</div>
+        <div style="display:flex;gap:10px;margin-bottom:8px" id="mode-btns">
+          <button class="mode-btn active" data-mode="LIVE_RAM" onclick="setMode('LIVE_RAM',this)">Live RAM <span class="compliant yes">SPEC</span></button>
+          <button class="mode-btn" data-mode="NFS_ROOT" onclick="setMode('NFS_ROOT',this)">NFS Diskless <span class="compliant yes">SPEC</span></button>
+          <button class="mode-btn" data-mode="NET_INSTALL" onclick="setMode('NET_INSTALL',this)">Net Install <span class="compliant opt">OPTIONAL</span></button>
+        </div>
+        <div style="font-size:11px;color:var(--muted)" id="mode-desc">LIVE_RAM: OS copied to VM RAM via toram flag. Zero disk. Fully spec-compliant.</div>
+      </div>
+      <div class="card">
+        <div class="card-title">General</div>
+                <div class="form-row"><span class="form-label">Client RAM (MB)</span><input class="form-input" id="cfg-ram" type="number" min="1024" max="16384" step="512"></div>
+        <div class="form-row"><span class="form-label">Hostname prefix</span><input class="form-input" id="cfg-hostname" type="text"></div>
+        <div class="form-row"><span class="form-label">HTTP port</span><input class="form-input" id="cfg-httpport" type="number"></div>
+        <div class="form-row"><span class="form-label">QEMU exe path</span><input class="form-input" id="cfg-qemu" type="text"></div>
+        <div class="form-row"><span class="form-label">Extra kernel params</span><input class="form-input" id="cfg-kernel" type="text" placeholder="optional"></div>
+        <div style="margin-top:14px;display:flex;gap:10px">
+          <button class="btn btn-primary" style="width:auto;padding:10px 24px" onclick="saveConfig()">Save & apply</button>
+          <button class="btn btn-amber" onclick="loadConfig()" style="padding:10px 16px">Reset</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- ── GRUB ── -->
+    <div class="tab-pane" id="pane-grub">
+      <div style="margin-bottom:16px"><div style="font-size:18px;font-weight:600">Boot configuration preview</div></div>
+      <div style="display:flex;gap:8px;margin-bottom:12px">
+        <button class="mode-btn active" onclick="previewGrub('LIVE_RAM',this)">LIVE_RAM</button>
+        <button class="mode-btn" onclick="previewGrub('NFS_ROOT',this)">NFS_ROOT</button>
+        <button class="mode-btn" onclick="previewGrub('NET_INSTALL',this)">NET_INSTALL</button>
+      </div>
+      <div class="card">
+        <div class="card-title">grub.cfg — generated automatically on every config save</div>
+        <pre id="grub-preview" style="font-family:var(--mono);font-size:11px;color:var(--text);white-space:pre-wrap;line-height:1.6"></pre>
+      </div>
+    </div>
+
+    <!-- ── NETWORK ── -->
+    <div class="tab-pane" id="pane-network">
+      <div style="margin-bottom:16px"><div style="font-size:18px;font-weight:600">Network configuration</div></div>
+      <div class="card">
+        <div class="card-title">QEMU built-in networking (no host config needed)</div>
+        <div class="net-row"><span class="net-key">DHCP server</span><span class="net-val" style="color:var(--green)">Built into QEMU user-mode</span></div>
+        <div class="net-row"><span class="net-key">TFTP server</span><span class="net-val" style="color:var(--green)">Built into QEMU (-netdev user,tftp=...)</span></div>
+        <div class="net-row"><span class="net-key">VM IP range</span><span class="net-val">10.0.2.15 (auto-assigned by QEMU)</span></div>
+        <div class="net-row"><span class="net-key">Host HTTP server</span><span class="net-val" id="n-http">—</span></div>
+        <div class="net-row"><span class="net-key">TFTP root</span><span class="net-val" id="n-tftp" style="font-size:11px">—</span></div>
+        <div class="net-row"><span class="net-key">Boot file</span><span class="net-val">/grub/grub.cfg</span></div>
+      </div>
+      <div class="card">
+        <div class="card-title">QEMU launch command (per VM)</div>
+        <pre id="qemu-cmd" style="font-family:var(--mono);font-size:11px;color:var(--accent);white-space:pre-wrap;line-height:1.8;background:var(--s2);padding:12px;border-radius:6px"></pre>
+      </div>
+    </div>
+
+    <!-- ── LOGS ── -->
+    <div class="tab-pane" id="pane-logs">
+      <div style="margin-bottom:12px;display:flex;justify-content:space-between;align-items:center">
+        <div style="font-size:18px;font-weight:600">Live system logs</div>
+        <button class="btn btn-amber" onclick="document.getElementById('big-log').innerHTML=''" style="padding:7px 14px">Clear</button>
+      </div>
+      <div class="log-box" id="big-log" style="height:calc(100vh - 160px)"></div>
+    </div>
+
+  </div>
+</div>
+
+<script>
+let cfg = {};
+let currentMode = 'LIVE_RAM';
+const MODE_DESC = {
+  LIVE_RAM:    'LIVE_RAM: OS copied to VM RAM via toram flag. Zero disk. Fully spec-compliant.',
+  NFS_ROOT:    'NFS_ROOT: VM mounts root FS over NFS from this server. Zero disk. Fully spec-compliant.',
+  NET_INSTALL: 'NET_INSTALL: Installs Ubuntu to a virtual disk. Optional — requires -hda. Not spec-compliant for no-disk requirement.',
+};
+
+function nav(tab) {
+  document.querySelectorAll('.tab-pane').forEach(p => p.classList.remove('active'));
+  document.querySelectorAll('.nav-item').forEach(b => b.classList.remove('active'));
+  document.getElementById('pane-' + tab).classList.add('active');
+  document.querySelectorAll('.nav-item').forEach(b => {
+    if (b.textContent.toLowerCase().includes(tab.slice(0,4))) b.classList.add('active');
+  });
+  if (tab === 'grub') previewGrub(currentMode);
+  if (tab === 'network') updateNetworkTab();
+}
+
+function badge(on) {
+  return on ? '<span class="badge on">ON</span>' : '<span class="badge off">OFF</span>';
+}
+
+function setServiceCard(id, on) {
+  const el = document.getElementById('svc-' + id);
+  const b  = document.getElementById('b-' + id);
+  if (!el || !b) return;
+  el.className = 'svc ' + (on ? 'on' : 'off');
+  b.className  = 'badge ' + (on ? 'on' : 'off');
+  b.textContent = on ? 'ON' : 'OFF';
+}
+
+function appendLog(box, entry) {
+  const d = document.createElement('div');
+  d.className = 'log-line';
+  d.innerHTML = `<span class="lt">${entry.t}</span><span class="lm ${entry.level}">${entry.msg}</span>`;
+  box.appendChild(d);
+  box.scrollTop = box.scrollHeight;
+}
+
+let lastLogLen = 0;
+async function poll() {
+  try {
+    const r = await fetch('/api/status');
+    const d = await r.json();
+    cfg = d.config || cfg;
+    currentMode = cfg.boot_mode || 'LIVE_RAM';
+
+    // header pill
+    const pill = document.getElementById('ready-pill');
+    const txt  = document.getElementById('ready-text');
+    if (d.ready) { pill.className='pill ok'; txt.textContent='Ready'; }
+    else         { pill.className='pill warn'; txt.textContent='Initialising...'; }
+
+    // services
+    setServiceCard('http',  d.services.http);
+    setServiceCard('grub',  d.services.grub);
+    setServiceCard('qemu',  d.services.qemu_ok);
+
+    // stats
+    const running = (d.clients||[]).filter(c=>c.status==='running').length;
+    document.getElementById('m-running').textContent = running;
+    document.getElementById('m-total').textContent   = (d.clients||[]).length;
+    document.getElementById('m-mode').textContent    = currentMode;
+    document.getElementById('m-ip').textContent      = d.server_ip || '—';
+    document.getElementById('n-http').textContent    = `http://${d.server_ip}:${cfg.http_port}/`;
+    document.getElementById('n-tftp').textContent    = cfg.tftp_root || '—';
+    
+    // OS List
+    const osList = document.getElementById('os-list');
+    if (osList && d.isos) {
+      if (d.isos.length > 0) {
+        osList.innerHTML = d.isos.map(iso => 
+          `<div style="display:flex;justify-content:space-between;align-items:center;background:var(--s2);padding:8px 12px;border-radius:6px;border:1px solid var(--border)">
+             <div>
+               <div style="font-weight:600;font-size:12px;color:var(--text)">${iso.name.replace("-live-server-amd64", "").toUpperCase()}</div>
+               <div style="font-family:var(--mono);font-size:10px;color:var(--muted);margin-top:2px">${iso.filename}</div>
+             </div>
+             <span class="badge on" style="background:rgba(0,212,255,.1);color:var(--accent)">READY</span>
+           </div>`
+        ).join('');
+      } else {
+        osList.innerHTML = `<div style="color:var(--amber);font-size:12px">No ISOs found in ISO/ directory.</div>`;
+      }
+    }
+    
+
+    // logs
+    const logs    = d.logs || [];
+    const miniLog = document.getElementById('mini-log');
+    const bigLog  = document.getElementById('big-log');
+    if (logs.length > lastLogLen) {
+      logs.slice(lastLogLen).forEach(e => {
+        appendLog(miniLog, e);
+        appendLog(bigLog, e);
+      });
+      if (miniLog.children.length > 30) miniLog.removeChild(miniLog.firstChild);
+      lastLogLen = logs.length;
+    }
+
+    // setup progress
+    const total = 5;
+    const pct   = Math.round((d.step / total) * 100);
+    document.getElementById('setup-prog').style.width = pct + '%';
+    document.getElementById('setup-pct').textContent  = `${d.step} of ${total} steps`;
+    for (let i = 1; i <= total; i++) {
+      const el = document.getElementById('s' + i);
+      if (!el) continue;
+      if (i < d.step)  { el.className='step-num done'; el.textContent='✓'; }
+      else if (i===d.step) { el.className='step-num active'; el.textContent=i; }
+      else             { el.className='step-num pending'; el.textContent=i; }
+    }
+
+    // client table
+    const tbody = document.getElementById('client-tbody');
+    if (d.clients && d.clients.length) {
+      tbody.innerHTML = d.clients.map(c => `
+        <tr>
+          <td class="mono">${c.name}</td>
+          <td style="color:var(--muted);font-family:var(--mono);font-size:11px">${c.pid}</td>
+          <td><span class="badge ${c.boot_mode==='NET_INSTALL'?'warn':'on'}">${c.boot_mode}</span></td>
+          <td><span class="badge ${c.status==='running'?'on':c.status==='booting'?'warn':'off'}">${c.status}</span></td>
+          <td style="color:var(--muted);font-size:11px">${c.since}</td>
+          <td><button class="btn btn-red" onclick="stopClient('${c.id}')">Stop</button></td>
+        </tr>`).join('');
+    }
+
+    updateNetworkTab();
+  } catch(e) {}
+  setTimeout(poll, 2000);
+}
+
+async function launchClient(mode) {
+  const r = await fetch('/api/client/launch', {method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({boot_mode:mode})});
+  const d = await r.json();
+  if (!d.ok) alert('QEMU not found — check Settings > qemu_exe path');
+}
+
+async function stopClient(cid) {
+  await fetch('/api/client/stop', {method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({client_id:cid})});
+}
+
+async function loadConfig() {
+  const r = await fetch('/api/config');
+  const c = await r.json();
+  cfg = c;
+    document.getElementById('cfg-ram').value       = c.client_ram_mb || 4096;
+  document.getElementById('cfg-hostname').value  = c.hostname_prefix || '';
+  document.getElementById('cfg-httpport').value  = c.http_port   || 8080;
+  document.getElementById('cfg-qemu').value      = c.qemu_exe    || '';
+  document.getElementById('cfg-kernel').value    = c.kernel_params || '';
+  document.querySelectorAll('#mode-btns .mode-btn').forEach(b => {
+    b.classList.toggle('active', b.dataset.mode === c.boot_mode);
+  });
+  document.getElementById('mode-desc').textContent = MODE_DESC[c.boot_mode] || '';
+  currentMode = c.boot_mode || 'LIVE_RAM';
+}
+
+async function saveConfig() {
+  const updates = {
+        client_ram_mb:   parseInt(document.getElementById('cfg-ram').value),
+    hostname_prefix: document.getElementById('cfg-hostname').value,
+    http_port:       parseInt(document.getElementById('cfg-httpport').value),
+    qemu_exe:        document.getElementById('cfg-qemu').value,
+    kernel_params:   document.getElementById('cfg-kernel').value,
+    boot_mode:       currentMode,
+  };
+  const r = await fetch('/api/config',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(updates)});
+  if ((await r.json()).ok) { alert('Settings saved!'); loadConfig(); }
+}
+
+function setMode(mode, btn) {
+  currentMode = mode;
+  document.querySelectorAll('#mode-btns .mode-btn').forEach(b => b.classList.remove('active'));
+  btn.classList.add('active');
+  document.getElementById('mode-desc').textContent = MODE_DESC[mode] || '';
+}
+
+async function previewGrub(mode, btn) {
+  if (btn) {
+    document.querySelectorAll('#pane-grub .mode-btn').forEach(b => b.classList.remove('active'));
+    btn.classList.add('active');
+  }
+  const r = await fetch('/api/grub_preview?mode=' + mode);
+  const d = await r.json();
+  document.getElementById('grub-preview').textContent = d.content || '';
+}
+
+function updateNetworkTab() {
+  const cmd = document.getElementById('qemu-cmd');
+  if (!cmd || !cfg.tftp_root) return;
+  const ram = cfg.client_ram_mb || 4096;
+  cmd.textContent =
+`qemu-system-x86_64 \\
+  -name zoho-client-01 \\
+  -m ${ram} -smp 2 \\
+  -netdev user,id=net0,\\
+           tftp=${cfg.tftp_root},\\
+           bootfile=/grub/grub.cfg \\
+  -device e1000,netdev=net0 \\
+  -boot order=n,menu=on \\
+  -vga std`;
+}
+
+poll();
+loadConfig();
+</script>
+</body>
+</html>

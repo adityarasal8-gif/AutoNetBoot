@@ -1,0 +1,48 @@
+
+# Python cache
+__pycache__/
+*.pyc
+*.pyo
+
+# Virtual environments
+venv/
+.venv/
+env/
+
+# Logs
+logs/
+*.log
+
+# VM disk images and snapshots
+*.qcow2
+*.qcow
+*.img
+*.vdi
+*.vmdk
+*.snapshot
+
+# ISO images and downloaded boot assets
+*.iso
+ISO/
+ServaRoot/**/initrd
+ServaRoot/**/vmlinuz
+ServaRoot/**/*modloop
+
+# QEMU downloaded Windows executable
+QEMU/*.exe
+
+# Temporary files
+tmp/
+temp/
+.cache/
+
+# Secrets and environment files
+.env
+.env.*
+!.env.example
+
+# Editor and operating system files
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db

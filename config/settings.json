@@ -1,0 +1,16 @@
+{
+  "boot_mode": "NFS_ROOT",
+  "http_port": 8080,
+  "dashboard_port": 5000,
+  "client_ram_mb": 8192,
+  "hostname_prefix": "zoho-client",
+  "default_user": "zoho",
+  "default_pass": "zohodeploy2024",
+  "zoho_agent": true,
+  "ssh_enabled": true,
+  "kernel_params": "",
+  "qemu_exe": "qemu-system-x86_64",
+  "tftp_root": "/home/aditya/Documents/Projects/AutoNetBoot_Linux/ServaRoot",
+  "iso_dir": "/home/aditya/Documents/Projects/AutoNetBoot_Linux/ISO",
+  "os_iso": "ubuntu-22.04-live-server-amd64.iso"
+}
